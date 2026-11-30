@@ -45,3 +45,7 @@ volumes/
 *.swp
 .DS_Store
 Thumbs.db
+project1_rag_python.pdf
+m1-learning.txt
+.gitignore
+.env.example

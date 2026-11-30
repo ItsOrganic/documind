@@ -10,3 +10,4 @@ class UploadResponse(BaseModel):
     kind: str
     size_bytes: int
     sha256: str
+    chunk_count: int

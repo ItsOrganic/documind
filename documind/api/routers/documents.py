@@ -1,27 +1,17 @@
-import codecs
 import hashlib
 import os
 from pathlib import Path
-from typing import Literal
 from uuid import UUID, uuid4
 
 import anyio
 from fastapi import APIRouter, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 from documind.api.schemas import UploadResponse
-from documind.ingestion.errors import UnsupportedFileType
+from documind.ingestion.detect import SNIFF_BYTES, detect_file_type
+from documind.ingestion.errors import ExtractionError, UnsupportedFileType
+from documind.ingestion.pipeline import ingest
 
-FileKind = Literal["pdf", "markdown", "html", "text"]
-
-ALLOWED_EXTENSIONS: dict[str, FileKind] = {
-    ".pdf": "pdf",
-    ".md": "markdown",
-    ".markdown": "markdown",
-    ".html": "html",
-    ".htm": "html",
-    ".txt": "text",
-}
-SNIFF_BYTES = 4096
 WRITE_CHUNK_BYTES = 1024 * 1024
 
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "storage/uploads"))
@@ -57,6 +47,13 @@ async def upload_document(collection_id: UUID, file: UploadFile) -> UploadRespon
             detail=f"file is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB",
         )
 
+    # PDF parsing and tokenizing are CPU work; on the event loop they would freeze every other request
+    try:
+        chunks = await run_in_threadpool(ingest, path, kind)
+    except ExtractionError as e:
+        await anyio.Path(path).unlink(missing_ok=True)
+        raise HTTPException(status_code=422, detail=str(e))
+
     return UploadResponse(
         document_id=document_id,
         collection_id=collection_id,
@@ -64,6 +61,7 @@ async def upload_document(collection_id: UUID, file: UploadFile) -> UploadRespon
         kind=kind,
         size_bytes=size,
         sha256=sha256,
+        chunk_count=len(chunks),
     )
 
 
@@ -84,26 +82,3 @@ async def _save_upload(file: UploadFile, path: Path) -> tuple[int, str]:
         await anyio.Path(path).unlink(missing_ok=True)
         raise
     return size, digest.hexdigest()
-
-
-def detect_file_type(filename: str | None, head: bytes) -> FileKind:
-    ext = Path(filename or "").suffix.lower()
-    kind = ALLOWED_EXTENSIONS.get(ext)
-    if kind is None:
-        raise UnsupportedFileType(ext or "no extension")
-
-    if kind == "pdf":
-        if not head.startswith(b"%PDF-"):
-            raise UnsupportedFileType("file is not a valid PDF")
-        return kind
-
-    # Text formats: must decode as UTF-8 and contain no null bytes
-    if b"\x00" in head:
-        raise UnsupportedFileType(f"{ext} file contains binary data")
-    try:
-        # incremental decoder: a multibyte character cut off at the end of `head` isn't an error
-        codecs.getincrementaldecoder("utf-8")().decode(head, final=False)
-    except UnicodeDecodeError:
-        raise UnsupportedFileType(f"{ext} file is not valid UTF-8 text")
-
-    return kind
