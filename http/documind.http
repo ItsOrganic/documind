@@ -1,0 +1,51 @@
+# DocuMind API. Works with the VS Code REST Client and JetBrains HTTP Client.
+@base = http://localhost:8000
+@collection = 00000000-0000-0000-0000-000000000000
+@document = 00000000-0000-0000-0000-000000000000
+
+### Liveness
+GET {{base}}/healthz
+
+### Chat (M1)
+POST {{base}}/chat
+Content-Type: application/json
+
+{"message": "Say hello in five words."}
+
+### Chat, streamed over SSE (M1)
+POST {{base}}/chat/stream
+Content-Type: application/json
+
+{"message": "Count to five."}
+
+### Create a collection
+POST {{base}}/collections
+Content-Type: application/json
+
+{"name": "manuals", "owner_id": "me"}
+
+### Get a collection
+GET {{base}}/collections/{{collection}}
+
+### Upload a document (multipart)
+POST {{base}}/collections/{{collection}}/documents
+Content-Type: multipart/form-data; boundary=b
+
+--b
+Content-Disposition: form-data; name="file"; filename="guide.md"
+Content-Type: text/markdown
+
+< ./sample.md
+--b--
+
+### Document status
+GET {{base}}/documents/{{document}}
+
+### Delete a document and its chunks
+DELETE {{base}}/documents/{{document}}
+
+### Search
+POST {{base}}/search
+Content-Type: application/json
+
+{"query": "how do I persist postgres data", "collection_id": "{{collection}}", "top_k": 5, "mode": "vector"}

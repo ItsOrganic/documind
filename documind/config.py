@@ -1,0 +1,56 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Every model name, URL, size and threshold comes from env vars (or .env).
+
+    Field `database_url` is read from DATABASE_URL, and so on: pydantic-settings
+    matches env vars to field names case-insensitively.
+    """
+
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    database_url: str = "postgresql+asyncpg://documind:documind@localhost:5434/documind"
+    redis_url: str = "redis://localhost:6380/0"
+
+    llm_base_url: str = "http://localhost:11434/v1"
+    llm_api_key: str = "ollama"
+    llm_model: str = "llama3.2:1b"
+    llm_max_tokens: int = 512
+
+    # Empty means "same server as the LLM".
+    embedding_base_url: str = ""
+    embedding_api_key: str = ""
+    embedding_model: str = "nomic-embed-text"
+    embedding_dim: int = 768
+    embedding_batch_size: int = 64
+    embedding_max_attempts: int = 5
+    # nomic-embed-text was trained with these task prefixes; OpenAI models want none.
+    embedding_query_prefix: str = "search_query: "
+    embedding_document_prefix: str = "search_document: "
+
+    upload_dir: Path = Path("storage/uploads")
+    max_upload_mb: int = 50
+
+    chunk_strategy: str = "structure"
+    chunk_size: int = 300
+    chunk_overlap: int = 50
+
+    search_candidates: int = 20
+    hnsw_ef_search: int = 100
+
+    @property
+    def embedding_url(self) -> str:
+        return self.embedding_base_url or self.llm_base_url
+
+    @property
+    def embedding_key(self) -> str:
+        return self.embedding_api_key or self.llm_api_key
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

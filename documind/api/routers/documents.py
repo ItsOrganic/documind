@@ -1,21 +1,23 @@
 import hashlib
-import os
 from pathlib import Path
 from uuid import UUID, uuid4
 
 import anyio
-from fastapi import APIRouter, HTTPException, UploadFile
-from fastapi.concurrency import run_in_threadpool
+from fastapi import APIRouter, HTTPException, Response, UploadFile
 
-from documind.api.schemas import UploadResponse
+from documind.api.deps import EmbedderDep, SessionDep
+from documind.api.schemas import DocumentOut, UploadResponse
+from documind.config import get_settings
+from documind.db.models import Collection, Document, DocumentStatus
 from documind.ingestion.detect import SNIFF_BYTES, detect_file_type
 from documind.ingestion.errors import ExtractionError, UnsupportedFileType
-from documind.ingestion.pipeline import ingest
+from documind.ingestion.indexer import index_document
 
 WRITE_CHUNK_BYTES = 1024 * 1024
 
-UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "storage/uploads"))
-MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_MB", "50")) * 1024 * 1024
+_settings = get_settings()
+UPLOAD_DIR = _settings.upload_dir
+MAX_UPLOAD_BYTES = _settings.max_upload_mb * 1024 * 1024
 
 router = APIRouter(tags=["documents"])
 
@@ -25,7 +27,12 @@ class FileTooLarge(Exception):
 
 
 @router.post("/collections/{collection_id}/documents", status_code=202)
-async def upload_document(collection_id: UUID, file: UploadFile) -> UploadResponse:
+async def upload_document(
+    collection_id: UUID, file: UploadFile, session: SessionDep, embedder: EmbedderDep
+) -> UploadResponse:
+    if await session.get(Collection, collection_id) is None:
+        raise HTTPException(status_code=404, detail="collection not found")
+
     filename = file.filename or ""
     head = await file.read(SNIFF_BYTES)
 
@@ -47,10 +54,25 @@ async def upload_document(collection_id: UUID, file: UploadFile) -> UploadRespon
             detail=f"file is larger than {MAX_UPLOAD_BYTES // (1024 * 1024)} MB",
         )
 
-    # PDF parsing and tokenizing are CPU work; on the event loop they would freeze every other request
+    document = Document(
+        id=document_id,
+        collection_id=collection_id,
+        title=filename or path.name,
+        source_type=kind,
+        file_sha256=sha256,
+        storage_path=str(path),
+        size_bytes=size,
+        status=DocumentStatus.INDEXING,
+    )
+    session.add(document)
+    await session.commit()
+
     try:
-        chunks = await run_in_threadpool(ingest, path, kind)
+        result = await index_document(session, document_id, embedder)
     except ExtractionError as e:
+        await session.rollback()
+        await session.delete(document)
+        await session.commit()
         await anyio.Path(path).unlink(missing_ok=True)
         raise HTTPException(status_code=422, detail=str(e))
 
@@ -61,8 +83,29 @@ async def upload_document(collection_id: UUID, file: UploadFile) -> UploadRespon
         kind=kind,
         size_bytes=size,
         sha256=sha256,
-        chunk_count=len(chunks),
+        status=DocumentStatus.INDEXED,
+        chunk_count=result.chunk_count,
     )
+
+
+@router.get("/documents/{document_id}")
+async def get_document(document_id: UUID, session: SessionDep) -> DocumentOut:
+    document = await session.get(Document, document_id)
+    if document is None:
+        raise HTTPException(status_code=404, detail="document not found")
+    return DocumentOut.model_validate(document, from_attributes=True)
+
+
+@router.delete("/documents/{document_id}", status_code=204)
+async def delete_document(document_id: UUID, session: SessionDep) -> Response:
+    document = await session.get(Document, document_id)
+    if document is None:
+        raise HTTPException(status_code=404, detail="document not found")
+    path = document.storage_path
+    await session.delete(document)  # chunks go with it: ON DELETE CASCADE
+    await session.commit()
+    await anyio.Path(path).unlink(missing_ok=True)
+    return Response(status_code=204)
 
 
 async def _save_upload(file: UploadFile, path: Path) -> tuple[int, str]:
