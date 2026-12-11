@@ -49,3 +49,11 @@ def test_page_with_only_a_footer_is_dropped():
     blocks = pages("Real text.\nFooter 1", "More text.\nFooter 2", "Footer 3", "End.\nFooter 4")
 
     assert [b.page for b in clean(blocks)] == [1, 2, 4]
+
+
+def test_table_of_contents_dot_leaders_are_removed():
+    from documind.ingestion.cleaner import clean
+    from documind.ingestion.types import Block
+
+    [block] = clean([Block(text="Introduction . . . . . . . . 4\nSee e.g. this...", page=1)])
+    assert block.text == "Introduction 4\nSee e.g. this..."

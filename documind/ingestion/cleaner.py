@@ -12,6 +12,8 @@ _SPACES = re.compile(r"[ \t\f\v\xa0]+")
 _DIGITS = re.compile(r"\d+")
 _LINE_END_HYPHEN = re.compile(r"(?<=[a-z])-\n(?=[a-z])")
 _BLANK_RUN = re.compile(r"\n{3,}")
+# table-of-contents leaders: "Introduction . . . . . . 4"
+_DOT_LEADER = re.compile(r" ?(?:\. ?){4,}")
 
 
 def clean(blocks: list[Block]) -> list[Block]:
@@ -33,7 +35,8 @@ def _clean_page(text: str, repeated: set[str]) -> str:
     filled = [i for i, line in enumerate(lines) if line]
     edges = set(filled[:_EDGE_LINES] + filled[-_EDGE_LINES:])
     kept = [line for i, line in enumerate(lines) if i not in edges or _signature(line) not in repeated]
-    return _LINE_END_HYPHEN.sub("", "\n".join(kept))
+    text = _LINE_END_HYPHEN.sub("", "\n".join(kept))
+    return _DOT_LEADER.sub(" ", text)
 
 
 def _repeated_edge_lines(pages: list[Block]) -> set[str]:
