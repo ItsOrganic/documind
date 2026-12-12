@@ -6,6 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from documind.config import Settings, get_settings
 from documind.ingestion.embedder import Embedder
+from documind.llm.client import LLM
+from documind.llm.rag import AnswerService
 from documind.retrieval.service import Retriever
 
 
@@ -19,6 +21,11 @@ def get_embedder(request: Request) -> Embedder:
     return embedder
 
 
+def get_llm(request: Request) -> LLM:
+    llm: LLM = request.app.state.llm
+    return llm
+
+
 def get_retriever(
     embedder: Annotated[Embedder, Depends(get_embedder)],
     settings: Annotated[Settings, Depends(get_settings)],
@@ -26,7 +33,17 @@ def get_retriever(
     return Retriever(embedder, settings)
 
 
+def get_answer_service(
+    retriever: Annotated[Retriever, Depends(get_retriever)],
+    llm: Annotated[LLM, Depends(get_llm)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> AnswerService:
+    return AnswerService(retriever, llm, settings)
+
+
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 EmbedderDep = Annotated[Embedder, Depends(get_embedder)]
+LLMDep = Annotated[LLM, Depends(get_llm)]
 RetrieverDep = Annotated[Retriever, Depends(get_retriever)]
+AnswerServiceDep = Annotated[AnswerService, Depends(get_answer_service)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]

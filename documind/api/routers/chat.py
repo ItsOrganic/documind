@@ -1,73 +1,50 @@
 import json
-import os
+from collections.abc import AsyncIterator
 
 from fastapi import APIRouter
 from fastapi.responses import StreamingResponse
-from openai import AsyncOpenAI
 from pydantic import BaseModel
 
-from documind.observability.log import LLMCallLogger
+from documind.api.deps import LLMDep
+from documind.llm.client import Messages
 
-router = APIRouter()
+router = APIRouter(tags=["chat"])
 
-client = AsyncOpenAI(
-    base_url=os.getenv("LLM_BASE_URL", "http://127.0.0.1:11434/v1"),
-    api_key=os.getenv("LLM_API_KEY", "ollama"),
-)
-model = os.getenv("LLM_MODEL", "llama3.2:1b")
+SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+
 
 class ChatRequest(BaseModel):
     message: str
+
 
 class ChatResponse(BaseModel):
     response: str
     model: str
 
+
+def _messages(message: str) -> Messages:
+    return [
+        {"role": "system", "content": "You are a helpful assistant."},
+        {"role": "user", "content": message},
+    ]
+
+
+def sse(event: str, data: object) -> str:
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
 @router.post("/chat/stream")
-async def chat_stream(req: ChatRequest) -> StreamingResponse:
-    async def event_stream():
-        with LLMCallLogger("/chat/stream", model) as log:
-            stream = await client.chat.completions.create(
-                model=model,
-                messages=[
-                    {"role": "system", "content": "You are a helpful assistant."},
-                    {"role": "user", "content": req.message},
-                ],
-                temperature=0.7,
-                stream=True,
-                stream_options={"include_usage": True},
-                max_tokens=int(os.getenv("LLM_MAX_TOKENS", "512")),
-            )
-            async for chunk in stream:
-                log.record_usage(chunk.usage)
-                if not chunk.choices:
-                    continue
-                delta = chunk.choices[0].delta.content
-                if delta:
-                    yield f"event: token\ndata: {json.dumps(delta)}\n\n"
+async def chat_stream(req: ChatRequest, llm: LLMDep) -> StreamingResponse:
+    async def events() -> AsyncIterator[str]:
+        async for event in llm.stream(_messages(req.message), endpoint="/chat/stream"):
+            if event.delta:
+                yield sse("token", event.delta)
+        yield sse("done", {})
 
-            yield "event: done\ndata: {}\n\n"
-    
-    return StreamingResponse(event_stream(), 
-    media_type="text/event-stream",
-    headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"} )
+    return StreamingResponse(events(), media_type="text/event-stream", headers=SSE_HEADERS)
 
 
-@router.post("/chat", response_model=ChatResponse)
-async def chat(req: ChatRequest) -> ChatResponse:
-    with LLMCallLogger("/chat", model) as log:
-        completion = await client.chat.completions.create(
-            model=model,
-            messages=[
-                {"role": "system", "content": "You are a helpful assistant."},
-                {"role": "user", "content": req.message},
-            ],
-            temperature=0.7,
-            max_tokens=int(os.getenv("LLM_MAX_TOKENS", "512")),
-        )
-        log.record_usage(completion.usage)
-
-    return ChatResponse(
-        response=completion.choices[0].message.content or "",
-        model=completion.model,
-    )
+@router.post("/chat")
+async def chat(req: ChatRequest, llm: LLMDep) -> ChatResponse:
+    completion = await llm.complete(_messages(req.message), endpoint="/chat")
+    return ChatResponse(response=completion.text, model=completion.model)

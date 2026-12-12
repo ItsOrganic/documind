@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     llm_api_key: str = "ollama"
     llm_model: str = "llama3.2:1b"
     llm_max_tokens: int = 512
+    llm_temperature: float = 0.1  # low: answers should follow the chunks, not be creative
+    llm_timeout_seconds: float = 120.0
 
     # Empty means "same server as the LLM".
     embedding_base_url: str = ""
@@ -41,6 +43,12 @@ class Settings(BaseSettings):
 
     search_candidates: int = 20
     hnsw_ef_search: int = 100
+
+    answer_top_k: int = 5
+    # Tokens of chunk text allowed in the prompt. Ollama's default context is 4096 tokens
+    # for the whole request (system + chunks + question + answer), and it silently drops
+    # the start of anything longer, so keep room for the rest.
+    context_budget_tokens: int = 2500
 
     @property
     def embedding_url(self) -> str:

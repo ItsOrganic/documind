@@ -19,11 +19,10 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 
-from documind.api.deps import get_embedder
+from documind.api.deps import get_embedder, get_llm
 from documind.config import get_settings
 from documind.ingestion.embedder import FakeEmbedder
-
-TABLES = ["chunks", "documents", "collections"]
+from documind.llm.client import FakeLLM
 
 
 def _plain(url: str) -> str:
@@ -76,13 +75,19 @@ def fake_embedder() -> FakeEmbedder:
 
 
 @pytest.fixture
-def api(clean_db, fake_embedder, tmp_path, monkeypatch) -> Iterator[TestClient]:
+def fake_llm() -> FakeLLM:
+    return FakeLLM()
+
+
+@pytest.fixture
+def api(clean_db, fake_embedder, fake_llm, tmp_path, monkeypatch) -> Iterator[TestClient]:
     """The real app against the test database, with a fake embedder and a temp upload dir."""
     from documind.api.routers import documents
     from main import app
 
     monkeypatch.setattr(documents, "UPLOAD_DIR", tmp_path)
     app.dependency_overrides[get_embedder] = lambda: fake_embedder
+    app.dependency_overrides[get_llm] = lambda: fake_llm
     with TestClient(app) as client:
         yield client
     app.dependency_overrides.clear()
