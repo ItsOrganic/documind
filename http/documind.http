@@ -49,3 +49,9 @@ POST {{base}}/search
 Content-Type: application/json
 
 {"query": "how do I persist postgres data", "collection_id": "{{collection}}", "top_k": 5, "mode": "vector"}
+
+### Ask (answer with sources)
+POST {{base}}/ask
+Content-Type: application/json
+
+{"question": "How do I keep Postgres data between restarts?", "collection_id": "{{collection}}", "top_k": 5}

@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from documind.llm.prompts import ContextChunk
+
 
 class CollectionCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
@@ -65,3 +67,43 @@ class SearchResult(BaseModel):
 
 class SearchResponse(BaseModel):
     results: list[SearchResult]
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=2000)
+    collection_id: UUID
+    top_k: int = Field(default=5, ge=1, le=20)
+    mode: Literal["vector", "keyword", "hybrid"] = "vector"
+    rerank: bool = False
+    document_id: UUID | None = None
+
+
+class SourceOut(BaseModel):
+    label: str
+    chunk_id: UUID
+    document_id: UUID
+    document_title: str
+    page: int | None
+    heading_path: list[str]
+    score: float
+
+    @classmethod
+    def from_context(cls, c: ContextChunk) -> SourceOut:
+        h = c.hit
+        return cls(
+            label=c.label,
+            chunk_id=h.chunk_id,
+            document_id=h.document_id,
+            document_title=h.document_title,
+            page=h.page,
+            heading_path=h.heading_path,
+            score=h.score,
+        )
+
+
+class AskResponse(BaseModel):
+    answer: str
+    sources: list[SourceOut]
+    model: str | None
+    prompt_tokens: int | None
+    completion_tokens: int | None
