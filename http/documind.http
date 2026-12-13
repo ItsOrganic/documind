@@ -55,3 +55,15 @@ POST {{base}}/ask
 Content-Type: application/json
 
 {"question": "How do I keep Postgres data between restarts?", "collection_id": "{{collection}}", "top_k": 5}
+
+### Ask, streamed: event token..., event citations, event done
+POST {{base}}/ask/stream
+Content-Type: application/json
+
+{"question": "How do I keep Postgres data between restarts?", "collection_id": "{{collection}}"}
+
+### Ask something the documents can't answer (refused without an LLM call)
+POST {{base}}/ask
+Content-Type: application/json
+
+{"question": "What is the capital of France?", "collection_id": "{{collection}}"}

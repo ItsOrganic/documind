@@ -49,6 +49,10 @@ class Settings(BaseSettings):
     # for the whole request (system + chunks + question + answer), and it silently drops
     # the start of anything longer, so keep room for the rest.
     context_budget_tokens: int = 2500
+    # Refuse without calling the LLM when the best chunk's cosine similarity is below this.
+    # Model-specific: with nomic-embed-text, off-topic questions scored 0.49-0.52 and
+    # real questions 0.65-0.81 on the kpathsea manual.
+    refusal_min_score: float = 0.6
 
     @property
     def embedding_url(self) -> str:
