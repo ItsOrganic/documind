@@ -63,6 +63,7 @@ class SearchResult(BaseModel):
     score: float
     page: int | None
     heading_path: list[str]
+    similarity: float | None
 
 
 class SearchResponse(BaseModel):
@@ -101,9 +102,30 @@ class SourceOut(BaseModel):
         )
 
 
+class CitationOut(BaseModel):
+    label: str
+    chunk_id: UUID
+    quote: str
+    quote_found: bool
+    document_id: UUID
+    document_title: str
+    page: int | None
+    heading_path: list[str]
+    content: str  # the cited chunk's text, so a UI can show it on click
+
+
 class AskResponse(BaseModel):
+    """The spec's Answer schema (answer, citations, confidence, refused) plus debugging fields."""
+
     answer: str
+    citations: list[CitationOut]
+    confidence: Literal["high", "medium", "low"]
+    refused: bool
+    refusal_reason: str | None
+    invalid_citations: list[str]
+    best_score: float | None
     sources: list[SourceOut]
     model: str | None
-    prompt_tokens: int | None
-    completion_tokens: int | None
+    prompt_tokens: int
+    completion_tokens: int
+    timings_ms: dict[str, int]

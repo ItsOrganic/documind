@@ -25,9 +25,12 @@ class SearchHit:
     document_title: str
     chunk_index: int
     content: str
-    score: float
+    score: float  # ranking score of the search mode that produced the hit; higher is better
     page: int | None
     heading_path: list[str] = field(default_factory=list)
+    # Cosine similarity to the question, kept separately because `score` changes meaning
+    # between modes (cosine, ts_rank, RRF) while the refusal threshold needs one scale.
+    similarity: float | None = None
 
 
 class EmbeddingModelMismatch(Exception):

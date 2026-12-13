@@ -4,11 +4,11 @@ to the prompt that caused it. Edit a prompt -> bump the version."""
 from dataclasses import dataclass
 
 from documind.llm.client import Messages
-from documind.llm.prompts.v1 import SYSTEM_PROMPT
+from documind.llm.prompts.v2 import JSON_INSTRUCTIONS, SYSTEM_PROMPT
 from documind.retrieval.types import SearchHit
 from documind.tokens import count_tokens
 
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 
 
 @dataclass
@@ -64,7 +64,9 @@ def format_context(chunks: list[ContextChunk]) -> str:
     )
 
 
-def build_messages(question: str, chunks: list[ContextChunk]) -> Messages:
+def build_messages(
+    question: str, chunks: list[ContextChunk], structured: bool = False
+) -> Messages:
     # Rules go in the system message; the question goes last, after the context, where the
     # model attends to it most. A one-line reminder of the main rule sits next to the question.
     user = (
@@ -72,7 +74,11 @@ def build_messages(question: str, chunks: list[ContextChunk]) -> Messages:
         f"Question: {question}\n\n"
         "Answer from the context only, citing chunk labels like [C1]."
     )
+    system = SYSTEM_PROMPT + ("\n\n" + JSON_INSTRUCTIONS if structured else "")
     return [
-        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": system},
         {"role": "user", "content": user},
     ]
+
+
+REFUSAL_MESSAGE = "I could not find this in your documents."

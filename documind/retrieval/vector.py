@@ -45,6 +45,7 @@ async def vector_search(
             score=1.0 - float(dist),  # cosine similarity, higher is better
             page=chunk.page,
             heading_path=split_heading_path(chunk.heading_path),
+            similarity=1.0 - float(dist),
         )
         for chunk, title, dist in rows
     ]
