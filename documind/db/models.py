@@ -1,8 +1,10 @@
 import uuid
 from datetime import datetime
+from typing import Any
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy import REAL, ForeignKey, Index, Integer, String, Text, Uuid, func
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from documind.config import get_settings
@@ -76,3 +78,37 @@ class Chunk(Base):
     embedding_model: Mapped[str] = mapped_column(Text)
 
     document: Mapped[Document] = relationship(back_populates="chunks")
+
+
+class EvalRun(Base):
+    __tablename__ = "eval_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(Text)
+    config: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    git_sha: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    finished_at: Mapped[datetime | None]
+    summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
+
+class EvalResult(Base):
+    __tablename__ = "eval_results"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("eval_runs.id", ondelete="CASCADE"), index=True
+    )
+    item_id: Mapped[str] = mapped_column(Text)
+    retrieved_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid))
+    expected_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid))
+    answer: Mapped[str | None] = mapped_column(Text)
+    recall_at_5: Mapped[float | None] = mapped_column(REAL)
+    rr: Mapped[float | None] = mapped_column(REAL)
+    faithfulness: Mapped[float | None] = mapped_column(REAL)
+    relevance: Mapped[int | None] = mapped_column(Integer)
+    citation_precision: Mapped[float | None] = mapped_column(REAL)
+    refused: Mapped[bool | None]
+    expected_refusal: Mapped[bool]
+    latency_ms: Mapped[dict[str, int] | None] = mapped_column(JSONB)
+    details: Mapped[dict[str, Any] | None] = mapped_column(JSONB)

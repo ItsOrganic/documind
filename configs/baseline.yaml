@@ -1,0 +1,11 @@
+name: baseline
+description: Vector search only, structure-aware chunks of 300 tokens, top 5.
+chunking:
+  strategy: structure
+  size: 300
+  overlap: 50
+retrieval:
+  mode: vector
+  top_k: 5
+  rerank: false
+answers: true

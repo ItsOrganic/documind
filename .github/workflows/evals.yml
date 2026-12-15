@@ -1,0 +1,51 @@
+name: evals
+
+# Only when a change can move answer quality: prompts, chunking, retrieval or the evals.
+on:
+  pull_request:
+    paths:
+      - "documind/llm/**"
+      - "documind/ingestion/chunkers/**"
+      - "documind/ingestion/cleaner.py"
+      - "documind/ingestion/embedder.py"
+      - "documind/retrieval/**"
+      - "documind/evals/**"
+      - "configs/**"
+
+jobs:
+  eval-subset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: documind
+          POSTGRES_PASSWORD: documind
+          POSTGRES_DB: documind
+        ports: ["5434:5432"]
+        options: >-
+          --health-cmd "pg_isready -U documind" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.14"
+      - run: uv sync --frozen
+      - name: Install Ollama and pull the models
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          ollama serve > /tmp/ollama.log 2>&1 &
+          sleep 5
+          ollama pull nomic-embed-text
+          ollama pull llama3.2:1b
+      - run: uv run alembic upgrade head
+      # Retrieval on the whole golden set is cheap (embeddings only); answers and the
+      # judge run on a small subset to keep the job under a few minutes on CPU.
+      - name: Retrieval metrics, all items
+        run: >
+          uv run python -m documind.evals run --config configs/baseline.yaml --retrieval-only
+          --fail-under recall_at_5=0.85 --fail-under mrr=0.7
+      - name: Answer metrics, small subset
+        run: >
+          uv run python -m documind.evals run --config configs/baseline.yaml --only hand- --limit 8

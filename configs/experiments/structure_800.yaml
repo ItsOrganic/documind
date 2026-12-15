@@ -1,0 +1,11 @@
+name: structure-800
+description: Chunking experiment; only the chunking differs from the baseline.
+chunking:
+  strategy: structure
+  size: 800
+  overlap: 100
+retrieval:
+  mode: vector
+  top_k: 5
+  rerank: false
+answers: false
