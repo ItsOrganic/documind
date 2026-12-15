@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Larkspur Cloud API Reference</title></head>
+<body>
+<nav><a href="/">Home</a> | <a href="/docs">Docs</a></nav>
+<main>
+<h1>Larkspur Cloud API Reference</h1>
+<p>This is the reference for version 3 of the Larkspur Cloud REST API. It is a fictional document written for testing DocuMind.</p>
+
+<h2>Authentication</h2>
+<p>Every request must send an API key in the Authorization header using the Bearer scheme. Keys start with the prefix lk_live_ for production and lk_test_ for the sandbox.</p>
+<p>Keys can be scoped to read-only access. A read-only key that calls a write endpoint receives HTTP 403 with error code E-1003.</p>
+
+<h2>Rate Limits</h2>
+<p>The API allows 600 requests per minute per API key. Bursts of up to 100 requests in one second are accepted as long as the per-minute limit is respected.</p>
+<p>Every response includes the headers X-RateLimit-Limit, X-RateLimit-Remaining and X-RateLimit-Reset. When the limit is exceeded the API returns HTTP 429 with a Retry-After header in seconds.</p>
+
+<h2>Pagination</h2>
+<p>List endpoints use cursor pagination. A response contains at most 100 items, and the default page size is 25. Pass the next_cursor value from a response as the cursor parameter to get the following page.</p>
+<p>Cursors expire after 24 hours. Using an expired cursor returns HTTP 400 with error code E-1210.</p>
+
+<h2>Projects</h2>
+<h3>Create a project</h3>
+<p>POST /v3/projects creates a project. The name field is required and must be between 3 and 63 characters, using lowercase letters, digits and hyphens only.</p>
+<p>Each organization can have at most 50 projects on the Starter plan and 500 on the Business plan.</p>
+<h3>Delete a project</h3>
+<p>DELETE /v3/projects/{project_id} schedules a project for deletion. The project can be restored with POST /v3/projects/{project_id}/restore for 14 days, after which it is deleted permanently.</p>
+
+<h2>Storage Buckets</h2>
+<h3>Create a bucket</h3>
+<p>POST /v3/buckets creates a storage bucket. Bucket names are globally unique across all Larkspur customers.</p>
+<pre>
+curl -X POST https://api.larkspur.example/v3/buckets \
+  -H "Authorization: Bearer lk_live_..." \
+  -d '{"name": "invoices-2026", "region": "eu-west-2"}'
+</pre>
+<h3>Object versioning</h3>
+<p>Versioning is off by default. When it is enabled with PATCH /v3/buckets/{bucket_id} and the field versioning set to true, every overwrite keeps the previous version. Old versions are kept for 90 days unless a lifecycle rule says otherwise.</p>
+<h3>Regions</h3>
+<p>Buckets can be created in eu-west-2, eu-central-1, us-east-1 and ap-southeast-1. The region cannot be changed after a bucket is created; to move data, copy it to a new bucket.</p>
+
+<h2>Webhooks</h2>
+<p>Webhooks send an HTTP POST to your endpoint when an event happens, such as bucket.created or project.deleted.</p>
+<p>Every webhook request is signed with HMAC-SHA256 using your webhook secret, and the signature is sent in the X-Larkspur-Signature header. Reject any request whose signature does not match.</p>
+<p>If your endpoint does not answer with a 2xx status within 10 seconds, the delivery is retried up to 8 times over 24 hours with exponential backoff. After the last failure the webhook is disabled and an email is sent to the organization owners.</p>
+
+<h2>Idempotency</h2>
+<p>POST requests accept an Idempotency-Key header. If the same key is sent again within 24 hours, the API returns the stored response of the first request instead of performing the action twice.</p>
+<p>Idempotency keys must be unique per API key and at most 255 characters long.</p>
+
+<h2>Versioning and Deprecation</h2>
+<p>Breaking changes are only released in a new major version. Version 2 of the API is deprecated and will be switched off on 30 June 2027. Deprecated endpoints return a Sunset header with the shutdown date.</p>
+
+<h2>SDKs</h2>
+<p>Official SDKs exist for Python, Go and TypeScript. The Python SDK is installed with pip install larkspur and requires Python 3.10 or newer.</p>
+</main>
+<footer>Copyright Larkspur Cloud. All rights reserved.</footer>
+</body>
+</html>

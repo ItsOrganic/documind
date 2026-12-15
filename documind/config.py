@@ -54,9 +54,22 @@ class Settings(BaseSettings):
     # real questions 0.65-0.81 on the kpathsea manual.
     refusal_min_score: float = 0.6
 
+    # LLM-as-judge for evals. Empty means "same as the answering LLM"; a stronger judge
+    # than the model being judged gives more trustworthy scores.
+    judge_base_url: str = ""
+    judge_model: str = ""
+
     @property
     def embedding_url(self) -> str:
         return self.embedding_base_url or self.llm_base_url
+
+    @property
+    def judge_url(self) -> str:
+        return self.judge_base_url or self.llm_base_url
+
+    @property
+    def judge_model_name(self) -> str:
+        return self.judge_model or self.llm_model
 
     @property
     def embedding_key(self) -> str:

@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from documind.api.routers import ask, chat, collections, documents, health, search
+from documind.api.routers import ask, chat, collections, documents, evals, health, search
 from documind.config import get_settings
 from documind.db.session import make_engine, make_sessionmaker
 from documind.ingestion.embedder import OpenAIEmbedder
@@ -33,3 +33,4 @@ app.include_router(collections.router)
 app.include_router(documents.router)
 app.include_router(search.router)
 app.include_router(ask.router)
+app.include_router(evals.router)
