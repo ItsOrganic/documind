@@ -1,0 +1,11 @@
+name: hybrid
+description: Same as baseline, but retrieval mode hybrid.
+chunking:
+  strategy: structure
+  size: 300
+  overlap: 50
+retrieval:
+  mode: hybrid
+  top_k: 5
+  rerank: false
+answers: true

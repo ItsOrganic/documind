@@ -1,0 +1,11 @@
+name: keyword
+description: Same as baseline, but retrieval mode keyword.
+chunking:
+  strategy: structure
+  size: 300
+  overlap: 50
+retrieval:
+  mode: keyword
+  top_k: 5
+  rerank: false
+answers: true
