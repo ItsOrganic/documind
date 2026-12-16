@@ -3,8 +3,8 @@ from datetime import datetime
 from typing import Any
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import REAL, ForeignKey, Index, Integer, String, Text, Uuid, func
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy import REAL, Computed, ForeignKey, Index, Integer, String, Text, Uuid, func
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from documind.config import get_settings
@@ -62,6 +62,7 @@ class Chunk(Base):
             postgresql_using="hnsw",
             postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
+        Index("ix_chunks_tsv", "tsv", postgresql_using="gin"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -76,6 +77,11 @@ class Chunk(Base):
     heading_path: Mapped[str | None] = mapped_column(Text)  # "Setup > Docker > Volumes"
     embedding: Mapped[list[float]] = mapped_column(Vector(get_settings().embedding_dim))
     embedding_model: Mapped[str] = mapped_column(Text)
+    tsv: Mapped[str] = mapped_column(
+        TSVECTOR,
+        Computed("to_tsvector('english', coalesce(heading_path, '') || ' ' || content)", persisted=True),
+        deferred=True,  # never needed in Python; don't fetch it with every chunk
+    )
 
     document: Mapped[Document] = relationship(back_populates="chunks")
 

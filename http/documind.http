@@ -67,3 +67,21 @@ POST {{base}}/ask
 Content-Type: application/json
 
 {"question": "What is the capital of France?", "collection_id": "{{collection}}"}
+
+### Keyword search: exact identifiers like error codes
+POST {{base}}/search
+Content-Type: application/json
+
+{"query": "E-4012", "collection_id": "{{collection}}", "mode": "keyword"}
+
+### Hybrid search: vector + keyword merged with Reciprocal Rank Fusion
+POST {{base}}/search
+Content-Type: application/json
+
+{"query": "what does error E-4012 mean", "collection_id": "{{collection}}", "mode": "hybrid", "top_k": 5}
+
+### Ask with hybrid retrieval
+POST {{base}}/ask
+Content-Type: application/json
+
+{"question": "What does error E-4012 mean?", "collection_id": "{{collection}}", "mode": "hybrid"}

@@ -74,3 +74,43 @@ def test_model_mismatch_is_refused(api, collection_id, indexed, fake_embedder):
     fake_embedder.model = "some-other-model"
     response = api.post("/search", json={"query": "x", "collection_id": collection_id})
     assert response.status_code == 409
+
+
+CODES = b"""# Errors
+
+## E-4012
+
+The request body is larger than the limit.
+
+## E-5003
+
+An internal dependency timed out.
+"""
+
+
+@pytest.fixture
+def codes(api, collection_id, indexed):
+    r = api.post(f"/collections/{collection_id}/documents", files={"file": ("codes.md", BytesIO(CODES))})
+    assert r.status_code == 202
+
+
+def test_keyword_mode_finds_exact_identifiers(api, collection_id, codes):
+    results = search(api, collection_id, "E-4012", mode="keyword", top_k=3)
+    assert results[0]["heading_path"] == ["Errors", "E-4012"]
+    assert results[0]["similarity"] is not None
+
+
+def test_keyword_mode_ranks_by_matching_words(api, collection_id, codes):
+    results = search(api, collection_id, "when are invoices sent", mode="keyword", top_k=5)
+    assert "Invoices" in results[0]["content"]
+
+
+def test_keyword_mode_with_no_matching_words(api, collection_id, codes):
+    assert search(api, collection_id, "zebra", mode="keyword") == []
+
+
+def test_hybrid_mode_merges_both_lists(api, collection_id, codes):
+    results = search(api, collection_id, "dependency timed out E-5003", mode="hybrid", top_k=3)
+    assert results[0]["heading_path"] == ["Errors", "E-5003"]
+    # RRF scores are small: at most 2 / (60 + 1)
+    assert all(0 < r["score"] <= 2 / 61 for r in results)

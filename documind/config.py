@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -41,7 +42,14 @@ class Settings(BaseSettings):
     chunk_size: int = 300
     chunk_overlap: int = 50
 
-    search_candidates: int = 20
+    search_candidates: int = 20  # per search system, before fusion and re-ranking
+    # How keyword search joins the words of a question: "or" (any word, ranked) or "and"
+    # (every word required). Alone, keyword search needs "or": few chunks hold every word
+    # of a question (AND: Recall@5 0.35 vs OR: 0.82). Inside hybrid, "and" works better:
+    # the keyword list only votes when all terms match, a precise signal that RRF adds
+    # to the vector list (MRR 0.837 vs 0.817 with "or").
+    keyword_operator: Literal["and", "or"] = "or"
+    hybrid_keyword_operator: Literal["and", "or"] = "and"
     hnsw_ef_search: int = 100
 
     answer_top_k: int = 5

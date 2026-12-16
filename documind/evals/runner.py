@@ -105,6 +105,8 @@ class EvalRunner:
             "context_budget_tokens": s.context_budget_tokens,
             "llm_temperature": s.llm_temperature,
             "search_candidates": s.search_candidates,
+            "keyword_operator": s.keyword_operator,
+            "hybrid_keyword_operator": s.hybrid_keyword_operator,
         }
 
     async def run(self, config: EvalConfig, items: list[GoldenItem]) -> UUID:
