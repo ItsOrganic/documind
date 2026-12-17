@@ -86,6 +86,7 @@ class AnswerService:
         self.retriever = retriever
         self.llm = llm
         self.settings = settings
+        self.retrieval_timings_ms: dict[str, int] = {}
 
     async def retrieve(self, session: AsyncSession, q: AskQuery) -> Retrieved:
         hits = await self.retriever.search(
@@ -99,6 +100,7 @@ class AnswerService:
                 document_id=q.document_id,
             ),
         )
+        self.retrieval_timings_ms = dict(self.retriever.timings_ms)
         best = max((h.similarity for h in hits if h.similarity is not None), default=None)
         kept = select_within_budget(hits, self.settings.context_budget_tokens)
         return Retrieved(context=label_chunks(order_for_context(kept)), best_score=best)
@@ -130,6 +132,7 @@ class AnswerService:
         timings: dict[str, int] = {}
         with _timed(timings, "retrieve"):
             retrieved = await self.retrieve(session, q)
+        timings.update(self.retrieval_timings_ms)
         if self.should_refuse(retrieved):
             return self._refusal(retrieved, timings)
 
@@ -176,6 +179,7 @@ class AnswerService:
         timings: dict[str, int] = {}
         with _timed(timings, "retrieve"):
             retrieved = await self.retrieve(session, q)
+        timings.update(self.retrieval_timings_ms)
 
         if self.should_refuse(retrieved):
             yield "token", REFUSAL_MESSAGE

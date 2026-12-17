@@ -26,6 +26,7 @@ from documind.evals.runner import EvalRunner, contains_evidence
 from documind.ingestion.embedder import OpenAIEmbedder
 from documind.llm.client import OpenAICompatibleLLM
 from documind.observability.log import setup_logging
+from documind.retrieval.reranker import CrossEncoderReranker
 
 SUMMARY_COLUMNS = ["recall_at_5", "mrr", "faithfulness", "relevance", "citation_precision", "refusal_accuracy"]
 
@@ -60,7 +61,14 @@ async def _run(args: argparse.Namespace) -> int:
                 items = items[: args.limit]
             if args.retrieval_only:
                 config = config.model_copy(update={"answers": False})
-            runner = EvalRunner(sessionmaker, OpenAIEmbedder(settings), OpenAICompatibleLLM(settings), settings)
+            reranker = (
+                CrossEncoderReranker(settings.reranker_model, settings.reranker_cache_dir)
+                if config.retrieval.rerank
+                else None
+            )
+            runner = EvalRunner(
+                sessionmaker, OpenAIEmbedder(settings), OpenAICompatibleLLM(settings), settings, reranker=reranker
+            )
             run_id = await runner.run(config, items)
             async with sessionmaker() as session:
                 run = await session.get(EvalRun, run_id)

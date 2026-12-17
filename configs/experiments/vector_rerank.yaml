@@ -1,0 +1,11 @@
+name: vector_rerank
+description: Vector retrieval, then a cross-encoder re-ranks the top 20 and keeps 5.
+chunking:
+  strategy: structure
+  size: 300
+  overlap: 50
+retrieval:
+  mode: vector
+  top_k: 5
+  rerank: true
+answers: false

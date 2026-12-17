@@ -19,10 +19,11 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 
-from documind.api.deps import get_embedder, get_llm
+from documind.api.deps import get_embedder, get_llm, get_reranker
 from documind.config import Settings, get_settings
 from documind.ingestion.embedder import FakeEmbedder
 from documind.llm.client import FakeLLM
+from documind.retrieval.reranker import FakeReranker
 
 
 def _plain(url: str) -> str:
@@ -80,13 +81,18 @@ def fake_llm() -> FakeLLM:
 
 
 @pytest.fixture
+def fake_reranker() -> FakeReranker:
+    return FakeReranker()
+
+
+@pytest.fixture
 def test_settings() -> Settings:
     # the fake embedder's word-overlap scores are lower than real model scores
     return get_settings().model_copy(update={"refusal_min_score": 0.2})
 
 
 @pytest.fixture
-def api(clean_db, fake_embedder, fake_llm, test_settings, tmp_path, monkeypatch) -> Iterator[TestClient]:
+def api(clean_db, fake_embedder, fake_llm, fake_reranker, test_settings, tmp_path, monkeypatch) -> Iterator[TestClient]:
     """The real app against the test database, with a fake embedder and a temp upload dir."""
     from documind.api.routers import documents
     from main import app
@@ -95,6 +101,7 @@ def api(clean_db, fake_embedder, fake_llm, test_settings, tmp_path, monkeypatch)
     app.dependency_overrides[get_embedder] = lambda: fake_embedder
     app.dependency_overrides[get_llm] = lambda: fake_llm
     app.dependency_overrides[get_settings] = lambda: test_settings
+    app.dependency_overrides[get_reranker] = lambda: fake_reranker
     with TestClient(app) as client:
         yield client
     app.dependency_overrides.clear()

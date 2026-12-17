@@ -85,3 +85,9 @@ POST {{base}}/ask
 Content-Type: application/json
 
 {"question": "What does error E-4012 mean?", "collection_id": "{{collection}}", "mode": "hybrid"}
+
+### Hybrid search, re-ranked by the cross-encoder
+POST {{base}}/search
+Content-Type: application/json
+
+{"query": "how long are backups kept", "collection_id": "{{collection}}", "mode": "hybrid", "rerank": true}

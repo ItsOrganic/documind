@@ -31,6 +31,7 @@ from documind.llm.client import LLM
 from documind.llm.prompts import PROMPT_VERSION
 from documind.llm.rag import AnswerService, AskQuery
 from documind.llm.structured import StructuredOutputError
+from documind.retrieval.reranker import Reranker
 from documind.retrieval.service import Retriever
 from documind.retrieval.types import SearchQuery
 
@@ -81,7 +82,9 @@ class EvalRunner:
         llm: LLM,
         settings: Settings,
         judge: Judge | None = None,
+        reranker: Reranker | None = None,
     ) -> None:
+        self.reranker = reranker
         self.sessionmaker = sessionmaker
         self.embedder = embedder
         self.llm = llm
@@ -105,6 +108,8 @@ class EvalRunner:
             "context_budget_tokens": s.context_budget_tokens,
             "llm_temperature": s.llm_temperature,
             "search_candidates": s.search_candidates,
+            "reranker_model": self.reranker.name if self.reranker and config.retrieval.rerank else None,
+            "rerank_candidates": s.rerank_candidates if config.retrieval.rerank else None,
             "keyword_operator": s.keyword_operator,
             "hybrid_keyword_operator": s.hybrid_keyword_operator,
         }
@@ -175,7 +180,7 @@ class EvalRunner:
             if not expected:
                 log.warning("item %s: no chunk contains its evidence", item.id)
 
-        retriever = Retriever(self.embedder, self.settings)
+        retriever = Retriever(self.embedder, self.settings, self.reranker)
         start = time.perf_counter()
         async with self.sessionmaker() as session:
             hits = await retriever.search(
@@ -189,6 +194,7 @@ class EvalRunner:
                 ),
             )
         retrieval_ms = round((time.perf_counter() - start) * 1000)
+        stage_ms = dict(retriever.timings_ms)
         ranked = [h.chunk_id for h in hits]
 
         details: dict[str, Any] = {}
@@ -209,7 +215,7 @@ class EvalRunner:
             rr=rr,
             expected_refusal=not item.answerable,
             details=details,
-            latency_ms={"retrieval": retrieval_ms},
+            latency_ms={"retrieval": retrieval_ms, **{f"retrieval_{k}": v for k, v in stage_ms.items()}},
         )
         tokens = 0
         total_ms: int | None = None
@@ -225,7 +231,7 @@ class EvalRunner:
         collection_id: UUID,
         details: dict[str, Any],
     ) -> tuple[int, int]:
-        service = AnswerService(Retriever(self.embedder, self.settings), self.llm, self.settings)
+        service = AnswerService(Retriever(self.embedder, self.settings, self.reranker), self.llm, self.settings)
         start = time.perf_counter()
         try:
             async with self.sessionmaker() as session:
@@ -292,6 +298,9 @@ def summarize(outcomes: list[ItemOutcome]) -> dict[str, Any]:
     retrieval = [float(o.retrieval_ms) for o in outcomes]
     summary["retrieval_ms_p50"] = percentile(retrieval, 50)
     summary["retrieval_ms_p95"] = percentile(retrieval, 95)
+    rerank = [float(r.latency_ms["retrieval_rerank"]) for r in rows if r.latency_ms and "retrieval_rerank" in r.latency_ms]
+    summary["rerank_ms_p50"] = percentile(rerank, 50)
+    summary["rerank_ms_p95"] = percentile(rerank, 95)
     totals = [float(o.total_ms) for o in outcomes if o.total_ms is not None]
     summary["answer_ms_p50"] = percentile(totals, 50)
     summary["answer_ms_p95"] = percentile(totals, 95)

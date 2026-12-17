@@ -8,6 +8,7 @@ from documind.config import Settings, get_settings
 from documind.ingestion.embedder import Embedder
 from documind.llm.client import LLM
 from documind.llm.rag import AnswerService
+from documind.retrieval.reranker import Reranker
 from documind.retrieval.service import Retriever
 
 
@@ -26,11 +27,17 @@ def get_llm(request: Request) -> LLM:
     return llm
 
 
+def get_reranker(request: Request) -> Reranker | None:
+    reranker: Reranker | None = getattr(request.app.state, "reranker", None)
+    return reranker
+
+
 def get_retriever(
     embedder: Annotated[Embedder, Depends(get_embedder)],
     settings: Annotated[Settings, Depends(get_settings)],
+    reranker: Annotated[Reranker | None, Depends(get_reranker)],
 ) -> Retriever:
-    return Retriever(embedder, settings)
+    return Retriever(embedder, settings, reranker)
 
 
 def get_answer_service(

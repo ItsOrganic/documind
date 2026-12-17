@@ -52,6 +52,12 @@ class Settings(BaseSettings):
     hybrid_keyword_operator: Literal["and", "or"] = "and"
     hnsw_ef_search: int = 100
 
+    # Cross-encoder re-ranker (ONNX, CPU). Empty disables re-ranking.
+    reranker_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
+    reranker_cache_dir: Path = Path(".cache/fastembed")
+    rerank_candidates: int = 20  # how many search results the cross-encoder re-scores
+    rerank_cache_size: int = 10_000
+
     answer_top_k: int = 5
     # Tokens of chunk text allowed in the prompt. Ollama's default context is 4096 tokens
     # for the whole request (system + chunks + question + answer), and it silently drops

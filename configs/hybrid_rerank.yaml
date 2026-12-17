@@ -1,0 +1,11 @@
+name: hybrid_rerank
+description: Hybrid retrieval, then a cross-encoder re-ranks the top 20 and keeps 5.
+chunking:
+  strategy: structure
+  size: 300
+  overlap: 50
+retrieval:
+  mode: hybrid
+  top_k: 5
+  rerank: true
+answers: true
