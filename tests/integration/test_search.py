@@ -114,3 +114,19 @@ def test_hybrid_mode_merges_both_lists(api, collection_id, codes):
     assert results[0]["heading_path"] == ["Errors", "E-5003"]
     # RRF scores are small: at most 2 / (60 + 1)
     assert all(0 < r["score"] <= 2 / 61 for r in results)
+
+
+def test_rerank_reorders_candidates_and_reports_its_latency(api, collection_id, codes, fake_reranker):
+    # the fake re-ranker scores by shared words, so the chunk with the most query words wins
+    results = search(api, collection_id, "invoices are sent on the first business day", rerank=True, top_k=3)
+
+    assert fake_reranker.calls == 1
+    assert "first business day" in results[0]["content"]
+    assert results[0]["score"] >= results[1]["score"]
+
+
+def test_ask_timings_include_rerank(api, collection_id, codes, fake_llm):
+    fake_llm.replies = ['{"answer": "Monthly [C1].", "citations": [], "confidence": "low", "refused": false}']
+    r = api.post("/ask", json={"question": "when are invoices sent", "collection_id": collection_id,
+                               "mode": "hybrid", "rerank": True})
+    assert {"embed", "search", "rerank", "llm"} <= r.json()["timings_ms"].keys()

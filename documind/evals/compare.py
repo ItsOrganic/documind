@@ -20,6 +20,8 @@ METRICS: dict[str, bool] = {
     "false_refusal_rate": False,
     "retrieval_ms_p50": False,
     "retrieval_ms_p95": False,
+    "rerank_ms_p50": False,
+    "rerank_ms_p95": False,
     "answer_ms_p50": False,
     "answer_ms_p95": False,
 }

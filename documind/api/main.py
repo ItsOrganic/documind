@@ -9,6 +9,7 @@ from documind.db.session import make_engine, make_sessionmaker
 from documind.ingestion.embedder import OpenAIEmbedder
 from documind.llm.client import OpenAICompatibleLLM
 from documind.observability.log import setup_logging
+from documind.retrieval.reranker import CachedReranker, CrossEncoderReranker
 
 setup_logging()
 
@@ -21,6 +22,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.sessionmaker = make_sessionmaker(engine)
     app.state.embedder = OpenAIEmbedder(settings)
     app.state.llm = OpenAICompatibleLLM(settings)
+    app.state.reranker = (
+        CachedReranker(
+            CrossEncoderReranker(settings.reranker_model, settings.reranker_cache_dir),
+            settings.rerank_cache_size,
+        )
+        if settings.reranker_model
+        else None
+    )
     yield
     await engine.dispose()
 
