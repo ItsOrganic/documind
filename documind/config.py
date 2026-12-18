@@ -38,6 +38,20 @@ class Settings(BaseSettings):
     upload_dir: Path = Path("storage/uploads")
     max_upload_mb: int = 50
 
+    # "queue": uploads return 202 and the worker indexes through Redis Streams.
+    # "inline": index inside the upload request (tests, single-process demos).
+    ingest_mode: Literal["queue", "inline"] = "queue"
+    ingest_stream: str = "documind.ingest"      # document.uploaded
+    events_stream: str = "documind.events"      # document.indexed / document.failed
+    dlq_stream: str = "documind.dlq"
+    worker_group: str = "ingestion"
+    worker_name: str = ""                       # stable per worker; defaults to hostname
+    worker_max_deliveries: int = 3              # then the message goes to the DLQ
+    worker_claim_idle_ms: int = 60_000          # reclaim messages pending this long (crashed worker)
+    worker_block_ms: int = 5_000
+    # Back-pressure: cap embedding requests per second across a worker
+    embedding_max_rps: float = 5.0
+
     chunk_strategy: str = "structure"
     chunk_size: int = 300
     chunk_overlap: int = 50

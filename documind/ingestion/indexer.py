@@ -5,13 +5,14 @@ from datetime import datetime
 from pathlib import Path
 from uuid import UUID
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from documind.db.models import Chunk, Document, DocumentStatus
 from documind.ingestion.chunkers import Chunker
 from documind.ingestion.embedder import Embedder, embedding_text
 from documind.ingestion.pipeline import DEFAULT_CHUNKER, ingest
+from documind.ingestion.types import Chunk as IngestedChunk
 
 HEADING_SEPARATOR = " > "
 
@@ -30,10 +31,13 @@ async def index_document(
     embedder: Embedder,
     chunker: Chunker = DEFAULT_CHUNKER,
 ) -> IndexResult:
-    """Extract, chunk, embed and store one document.
+    """Extract, chunk, embed and store one document. Safe to run again (idempotent).
 
-    The old chunks are replaced and the document marked indexed in one transaction,
-    so a search never sees half a document. Raises on failure without committing.
+    Chunks whose content_hash already exists for this document (same embedding model)
+    reuse the stored vector, so re-indexing an edited file only embeds what changed.
+    The old chunks are replaced and the document marked indexed in one transaction, so
+    a search never sees half a document, and a worker killed half-way leaves the old
+    state intact. Raises on failure without committing.
     """
     start = time.perf_counter()
     document = await session.get(Document, document_id)
@@ -42,9 +46,22 @@ async def index_document(
 
     # parsing a PDF is CPU work: run it in a thread so the event loop keeps serving requests
     chunks = await asyncio.to_thread(ingest, Path(document.storage_path), document.source_type, chunker)
-    vectors = await embedder.embed_documents(
-        [embedding_text(c.content, c.heading_path) for c in chunks]
+
+    # Reuse key: content hash plus heading path, because the heading path is embedded too.
+    rows = await session.execute(
+        select(Chunk.content_hash, Chunk.heading_path, Chunk.embedding).where(
+            Chunk.document_id == document_id, Chunk.embedding_model == embedder.model
+        )
     )
+    existing = {(r.content_hash, r.heading_path): r.embedding for r in rows}
+
+    def key(c: IngestedChunk) -> tuple[str, str | None]:
+        return (c.content_hash, HEADING_SEPARATOR.join(c.heading_path) or None)
+
+    to_embed = list({key(c): c for c in chunks if key(c) not in existing}.values())
+    fresh = await embedder.embed_documents([embedding_text(c.content, c.heading_path) for c in to_embed])
+    vectors_by_key = {**existing, **{key(c): v for c, v in zip(to_embed, fresh, strict=True)}}
+    vectors = [vectors_by_key[key(c)] for c in chunks]
 
     await session.execute(delete(Chunk).where(Chunk.document_id == document_id))
     session.add_all(
@@ -69,7 +86,7 @@ async def index_document(
 
     return IndexResult(
         chunk_count=len(chunks),
-        embedded_count=len(chunks),
-        skipped_unchanged=0,
+        embedded_count=len(to_embed),
+        skipped_unchanged=len(chunks) - len(to_embed),  # includes duplicates within the file
         duration_ms=round((time.perf_counter() - start) * 1000),
     )

@@ -28,6 +28,7 @@ class UploadResponse(BaseModel):
     sha256: str
     status: str
     chunk_count: int | None
+    duplicate: bool = False  # the same bytes were already uploaded; nothing was queued
 
 
 class DocumentOut(BaseModel):

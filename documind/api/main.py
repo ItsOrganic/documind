@@ -2,11 +2,13 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from redis.asyncio import Redis
 
 from documind.api.routers import ask, chat, collections, documents, evals, health, search
 from documind.config import get_settings
 from documind.db.session import make_engine, make_sessionmaker
 from documind.ingestion.embedder import OpenAIEmbedder
+from documind.ingestion.streams import Streams
 from documind.llm.client import OpenAICompatibleLLM
 from documind.observability.log import setup_logging
 from documind.retrieval.reranker import CachedReranker, CrossEncoderReranker
@@ -20,6 +22,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     engine = make_engine(settings.database_url)
     app.state.sessionmaker = make_sessionmaker(engine)
+    redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    app.state.streams = Streams(redis)
     app.state.embedder = OpenAIEmbedder(settings)
     app.state.llm = OpenAICompatibleLLM(settings)
     app.state.reranker = (
@@ -31,6 +35,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         else None
     )
     yield
+    await redis.aclose()
     await engine.dispose()
 
 

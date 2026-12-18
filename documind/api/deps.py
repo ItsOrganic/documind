@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from documind.config import Settings, get_settings
 from documind.ingestion.embedder import Embedder
+from documind.ingestion.streams import Streams
 from documind.llm.client import LLM
 from documind.llm.rag import AnswerService
 from documind.retrieval.reranker import Reranker
@@ -20,6 +21,11 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 def get_embedder(request: Request) -> Embedder:
     embedder: Embedder = request.app.state.embedder
     return embedder
+
+
+def get_streams(request: Request) -> Streams:
+    streams: Streams = request.app.state.streams
+    return streams
 
 
 def get_llm(request: Request) -> LLM:
@@ -50,6 +56,7 @@ def get_answer_service(
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 EmbedderDep = Annotated[Embedder, Depends(get_embedder)]
+StreamsDep = Annotated[Streams, Depends(get_streams)]
 LLMDep = Annotated[LLM, Depends(get_llm)]
 RetrieverDep = Annotated[Retriever, Depends(get_retriever)]
 AnswerServiceDep = Annotated[AnswerService, Depends(get_answer_service)]
