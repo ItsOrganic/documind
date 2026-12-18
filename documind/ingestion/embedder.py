@@ -15,6 +15,7 @@ from openai import (
 )
 
 from documind.config import Settings
+from documind.ingestion.ratelimit import RateLimiter
 
 log = logging.getLogger("documind.embedder")
 
@@ -63,7 +64,10 @@ async def with_backoff[T](
 class OpenAIEmbedder:
     """Any OpenAI-compatible /embeddings endpoint: OpenAI, Ollama, vLLM..."""
 
-    def __init__(self, settings: Settings, client: AsyncOpenAI | None = None) -> None:
+    def __init__(
+        self, settings: Settings, client: AsyncOpenAI | None = None, max_rps: float = 0.0
+    ) -> None:
+        """max_rps > 0 rate-limits requests (the worker uses it; API queries are not limited)."""
         # max_retries=0: the SDK has its own retry; we use ours so it is visible and testable
         self.client = client or AsyncOpenAI(
             base_url=settings.embedding_url, api_key=settings.embedding_key, max_retries=0
@@ -74,6 +78,7 @@ class OpenAIEmbedder:
         self.max_attempts = settings.embedding_max_attempts
         self.query_prefix = settings.embedding_query_prefix
         self.document_prefix = settings.embedding_document_prefix
+        self.limiter = RateLimiter(max_rps)
 
     async def embed_documents(self, texts: list[str]) -> list[list[float]]:
         vectors: list[list[float]] = []
@@ -87,6 +92,7 @@ class OpenAIEmbedder:
 
     async def _embed_batch(self, batch: list[str]) -> list[list[float]]:
         async def call() -> list[list[float]]:
+            await self.limiter.acquire()
             response = await self.client.embeddings.create(model=self.model, input=batch)
             # the API may return items out of order; `index` says which input each belongs to
             return [d.embedding for d in sorted(response.data, key=lambda d: d.index)]

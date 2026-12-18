@@ -88,7 +88,8 @@ def fake_reranker() -> FakeReranker:
 @pytest.fixture
 def test_settings() -> Settings:
     # the fake embedder's word-overlap scores are lower than real model scores
-    return get_settings().model_copy(update={"refusal_min_score": 0.2})
+    # inline ingestion: API tests don't need a running worker (the worker has its own tests)
+    return get_settings().model_copy(update={"refusal_min_score": 0.2, "ingest_mode": "inline"})
 
 
 @pytest.fixture
