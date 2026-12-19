@@ -1,7 +1,5 @@
 import asyncio
-import time
-from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager
 
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from documind.config import Settings
 from documind.db.models import Chunk, Document
 from documind.ingestion.embedder import Embedder
+from documind.observability.tracing import stage
 from documind.retrieval.keyword import KeywordOperator, keyword_search
 from documind.retrieval.reranker import Reranker
 from documind.retrieval.rrf import reciprocal_rank_fusion
@@ -33,13 +32,8 @@ class Retriever:
         self.reranker = reranker
         self.timings_ms: dict[str, int] = {}
 
-    @contextmanager
-    def _timed(self, stage: str) -> Iterator[None]:
-        start = time.perf_counter()
-        try:
-            yield
-        finally:
-            self.timings_ms[stage] = round((time.perf_counter() - start) * 1000)
+    def _timed(self, stage_name: str) -> AbstractContextManager[object]:
+        return stage(stage_name, self.timings_ms)
 
     async def search(self, session: AsyncSession, q: SearchQuery) -> list[SearchHit]:
         self.timings_ms = {}

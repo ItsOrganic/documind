@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from prometheus_client import make_asgi_app
 from redis.asyncio import Redis
 
 from documind.api.routers import ask, chat, collections, documents, evals, health, search
@@ -11,9 +12,11 @@ from documind.ingestion.embedder import OpenAIEmbedder
 from documind.ingestion.streams import Streams
 from documind.llm.client import OpenAICompatibleLLM
 from documind.observability.log import setup_logging
+from documind.observability.tracing import setup_tracing
 from documind.retrieval.reranker import CachedReranker, CrossEncoderReranker
 
 setup_logging()
+setup_tracing("documind-api", get_settings().otel_exporter)
 
 
 @asynccontextmanager
@@ -48,3 +51,6 @@ app.include_router(documents.router)
 app.include_router(search.router)
 app.include_router(ask.router)
 app.include_router(evals.router)
+
+# Prometheus scrapes this. Mounted as a sub-app so it isn't in the OpenAPI schema.
+app.mount("/metrics", make_asgi_app())
