@@ -13,6 +13,7 @@ from documind.ingestion.chunkers import Chunker
 from documind.ingestion.embedder import Embedder, embedding_text
 from documind.ingestion.pipeline import DEFAULT_CHUNKER, ingest
 from documind.ingestion.types import Chunk as IngestedChunk
+from documind.observability.tracing import stage
 
 HEADING_SEPARATOR = " > "
 
@@ -45,7 +46,8 @@ async def index_document(
         raise LookupError(f"document {document_id} not found")
 
     # parsing a PDF is CPU work: run it in a thread so the event loop keeps serving requests
-    chunks = await asyncio.to_thread(ingest, Path(document.storage_path), document.source_type, chunker)
+    with stage("extract_chunk", source_type=document.source_type):
+        chunks = await asyncio.to_thread(ingest, Path(document.storage_path), document.source_type, chunker)
 
     # Reuse key: content hash plus heading path, because the heading path is embedded too.
     rows = await session.execute(
@@ -59,7 +61,8 @@ async def index_document(
         return (c.content_hash, HEADING_SEPARATOR.join(c.heading_path) or None)
 
     to_embed = list({key(c): c for c in chunks if key(c) not in existing}.values())
-    fresh = await embedder.embed_documents([embedding_text(c.content, c.heading_path) for c in to_embed])
+    with stage("embed_documents", chunks=len(to_embed)):
+        fresh = await embedder.embed_documents([embedding_text(c.content, c.heading_path) for c in to_embed])
     vectors_by_key = {**existing, **{key(c): v for c, v in zip(to_embed, fresh, strict=True)}}
     vectors = [vectors_by_key[key(c)] for c in chunks]
 

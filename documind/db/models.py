@@ -122,3 +122,36 @@ class EvalResult(Base):
     expected_refusal: Mapped[bool]
     latency_ms: Mapped[dict[str, int] | None] = mapped_column(JSONB)
     details: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
+
+class QueryLog(Base):
+    """One row per /ask or /ask/stream request: what was retrieved, what it cost, how long it took.
+
+    Stores a hash of the question, not the text (LOG_QUESTION_TEXT=true to keep it), so
+    repeated questions can be grouped without keeping what users typed.
+    """
+
+    __tablename__ = "query_logs"
+    __table_args__ = (Index("ix_query_logs_created_at", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    endpoint: Mapped[str] = mapped_column(String(32))
+    collection_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    question_hash: Mapped[str] = mapped_column(String(64), index=True)
+    question: Mapped[str | None] = mapped_column(Text)
+    mode: Mapped[str] = mapped_column(String(16))
+    rerank: Mapped[bool]
+    retrieved_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid))
+    scores: Mapped[list[float]] = mapped_column(ARRAY(REAL))
+    best_score: Mapped[float | None] = mapped_column(REAL)
+    cited_ids: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid))
+    refused: Mapped[bool]
+    refusal_reason: Mapped[str | None] = mapped_column(String(16))
+    model: Mapped[str | None] = mapped_column(String(128))
+    prompt_version: Mapped[str] = mapped_column(String(16))
+    prompt_tokens: Mapped[int] = mapped_column(Integer)
+    completion_tokens: Mapped[int] = mapped_column(Integer)
+    cost_usd: Mapped[float] = mapped_column(REAL)
+    latency_ms: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    error: Mapped[str | None] = mapped_column(Text)

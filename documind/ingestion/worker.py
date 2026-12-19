@@ -17,6 +17,7 @@ import socket
 from typing import Any
 from uuid import UUID
 
+from prometheus_client import start_http_server
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -38,6 +39,8 @@ from documind.ingestion.events import (
 from documind.ingestion.indexer import index_document
 from documind.ingestion.streams import Message, Streams
 from documind.observability.log import setup_logging
+from documind.observability.metrics import CHUNKS_EMBEDDED, DOCUMENTS_INDEXED
+from documind.observability.tracing import setup_tracing, stage
 
 log = logging.getLogger("documind.worker")
 
@@ -123,7 +126,8 @@ class IngestionWorker:
                     return
                 document.status = DocumentStatus.INDEXING
                 await session.commit()
-                result = await index_document(session, document_id, self.embedder)
+                with stage("index_document", document_id=str(document_id), attempt=attempts):
+                    result = await index_document(session, document_id, self.embedder)
         except PERMANENT_ERRORS as e:
             # A poison message: retrying gives the same error. Fail now, don't loop.
             await self.mark_failed(document_id, str(e), attempts)
@@ -153,12 +157,16 @@ class IngestionWorker:
             ),
             maxlen=EVENTS_MAXLEN,
         )
+        DOCUMENTS_INDEXED.labels(outcome="indexed").inc()
+        CHUNKS_EMBEDDED.labels(reused="false").inc(result.embedded_count)
+        CHUNKS_EMBEDDED.labels(reused="true").inc(result.skipped_unchanged)
         log.info(
             "indexed %s: %d chunks, %d embedded, %d unchanged, %d ms",
             document_id, result.chunk_count, result.embedded_count, result.skipped_unchanged, result.duration_ms,
         )
 
     async def mark_failed(self, document_id: UUID, error: str, attempts: int) -> None:
+        DOCUMENTS_INDEXED.labels(outcome="failed").inc()
         async with self.sessionmaker() as session:
             document = await session.get(Document, document_id)
             if document is not None:
@@ -189,6 +197,8 @@ class IngestionWorker:
 async def main() -> None:
     setup_logging()
     settings = get_settings()
+    setup_tracing("documind-worker", settings.otel_exporter)
+    start_http_server(settings.worker_metrics_port)  # Prometheus scrapes the worker here
     redis = Redis.from_url(settings.redis_url, decode_responses=True)
     engine = make_engine(settings.database_url)
     worker = IngestionWorker(

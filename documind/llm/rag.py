@@ -1,6 +1,6 @@
 import time
-from collections.abc import AsyncIterator, Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncIterator
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
@@ -24,6 +24,8 @@ from documind.llm.prompts import (
     select_within_budget,
 )
 from documind.llm.structured import Confidence, complete_structured
+from documind.observability.metrics import STAGE_LATENCY
+from documind.observability.tracing import stage
 from documind.retrieval.service import Retriever
 from documind.retrieval.types import SearchMode, SearchQuery
 
@@ -70,13 +72,8 @@ class RagAnswer:
         return sum(c.completion_tokens or 0 for c in self.completions)
 
 
-@contextmanager
-def _timed(timings: dict[str, int], stage: str) -> Iterator[None]:
-    start = time.perf_counter()
-    try:
-        yield
-    finally:
-        timings[stage] = round((time.perf_counter() - start) * 1000)
+def _timed(timings: dict[str, int], name: str) -> AbstractContextManager[object]:
+    return stage(name, timings)
 
 
 class AnswerService:
@@ -87,6 +84,7 @@ class AnswerService:
         self.llm = llm
         self.settings = settings
         self.retrieval_timings_ms: dict[str, int] = {}
+        self.last_retrieved: Retrieved | None = None  # for the query log, also on errors
 
     async def retrieve(self, session: AsyncSession, q: AskQuery) -> Retrieved:
         hits = await self.retriever.search(
@@ -103,7 +101,8 @@ class AnswerService:
         self.retrieval_timings_ms = dict(self.retriever.timings_ms)
         best = max((h.similarity for h in hits if h.similarity is not None), default=None)
         kept = select_within_budget(hits, self.settings.context_budget_tokens)
-        return Retrieved(context=label_chunks(order_for_context(kept)), best_score=best)
+        self.last_retrieved = Retrieved(context=label_chunks(order_for_context(kept)), best_score=best)
+        return self.last_retrieved
 
     def should_refuse(self, retrieved: Retrieved) -> bool:
         """Refuse without calling the LLM when nothing retrieved looks relevant enough.
@@ -184,7 +183,7 @@ class AnswerService:
         if self.should_refuse(retrieved):
             yield "token", REFUSAL_MESSAGE
             yield "citations", []
-            yield "done", {"refused": True, "invalid_citations": [], "timings_ms": timings}
+            yield "done", {"refused": True, "refusal_reason": "low_score", "invalid_citations": [], "timings_ms": timings}
             return
 
         parts: list[str] = []
@@ -195,13 +194,17 @@ class AnswerService:
         ):
             if event.delta:
                 if not parts:
-                    timings["llm_first_token"] = round((time.perf_counter() - start) * 1000)
+                    first = time.perf_counter() - start
+                    timings["llm_first_token"] = round(first * 1000)
+                    STAGE_LATENCY.labels(stage="llm_first_token").observe(first)
                 parts.append(event.delta)
                 yield "token", event.delta
             if event.prompt_tokens is not None:
                 usage.prompt_tokens = event.prompt_tokens
                 usage.completion_tokens = event.completion_tokens
-        timings["llm"] = round((time.perf_counter() - start) * 1000)
+        elapsed = time.perf_counter() - start
+        timings["llm"] = round(elapsed * 1000)
+        STAGE_LATENCY.labels(stage="llm").observe(elapsed)
 
         text = "".join(parts)
         _, invalid = strip_invalid_labels(text, retrieved.context)
@@ -210,6 +213,7 @@ class AnswerService:
         yield "citations", [citation_payload(c, by_label[c.label]) for c in citations]
         yield "done", {
             "refused": REFUSAL_MESSAGE.lower() in text.lower(),
+            "cited_chunk_ids": [str(c.chunk_id) for c in citations],
             "invalid_citations": invalid,
             "model": usage.model,
             "prompt_tokens": usage.prompt_tokens,

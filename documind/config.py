@@ -52,6 +52,16 @@ class Settings(BaseSettings):
     # Back-pressure: cap embedding requests per second across a worker
     embedding_max_rps: float = 5.0
 
+    # Observability
+    otel_exporter: Literal["none", "console", "otlp"] = "none"
+    worker_metrics_port: int = 9101
+    # US dollars per million tokens, for the cost metric and query log. A local model
+    # is free; set these to your provider's prices (e.g. 0.15 / 0.60).
+    llm_price_input_per_mtok: float = 0.0
+    llm_price_output_per_mtok: float = 0.0
+    # Store question text in query_logs. Off by default: only a hash is stored.
+    log_question_text: bool = False
+
     chunk_strategy: str = "structure"
     chunk_size: int = 300
     chunk_overlap: int = 50

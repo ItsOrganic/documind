@@ -91,3 +91,6 @@ POST {{base}}/search
 Content-Type: application/json
 
 {"query": "how long are backups kept", "collection_id": "{{collection}}", "mode": "hybrid", "rerank": true}
+
+### Prometheus metrics (stage latency histogram, tokens, cost, refusals)
+GET {{base}}/metrics/
