@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ collection.name }} · DocuMind{% endblock %}
+{% block content %}
+<h1>{{ collection.name }}</h1>
+
+<div class="card">
+  <h2>Ask a question</h2>
+  <form hx-post="/ui/collections/{{ collection.id }}/ask" hx-target="#answer" hx-indicator="#thinking">
+    <textarea name="question" required maxlength="2000" placeholder="What would you like to know?"></textarea>
+    <div class="row" style="margin-top:8px">
+      <label>Search <select name="mode">
+        <option value="hybrid" selected>hybrid</option><option value="vector">vector</option><option value="keyword">keyword</option>
+      </select></label>
+      <label><input type="checkbox" name="rerank" value="true"> re-rank</label>
+      <button type="submit">Ask</button>
+      <span id="thinking" class="htmx-indicator muted">Thinking… (a CPU model takes 10-20 s)</span>
+    </div>
+  </form>
+  <div id="answer"></div>
+</div>
+
+<div class="card">
+  <h2>Documents</h2>
+  <form hx-post="/ui/collections/{{ collection.id }}/documents" hx-encoding="multipart/form-data"
+        hx-target="#documents" hx-indicator="#uploading" class="row" hx-on::after-request="this.reset()">
+    <input type="file" name="file" required accept=".pdf,.md,.markdown,.html,.htm,.txt">
+    <button type="submit">Upload</button>
+    <span id="uploading" class="htmx-indicator muted">Uploading…</span>
+  </form>
+  <div id="documents">{% set collection_id = collection.id %}{% include "_documents.html" %}</div>
+</div>
+{% endblock %}

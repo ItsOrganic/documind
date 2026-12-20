@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}DocuMind{% endblock %}</title>
+  <script src="/static/htmx.min.js"></script>
+  <style>
+    :root { --fg:#1d2433; --muted:#667085; --line:#e4e7ec; --bg:#f8f9fb; --accent:#2f5bea; --bad:#b42318; --ok:#067647; }
+    * { box-sizing: border-box; }
+    body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--fg); background:var(--bg); }
+    header { background:#fff; border-bottom:1px solid var(--line); padding:12px 24px; display:flex; gap:24px; align-items:center; }
+    header a { color:var(--fg); text-decoration:none; } header .brand { font-weight:700; }
+    main { max-width:1100px; margin:24px auto; padding:0 24px; }
+    .card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:16px 20px; margin-bottom:20px; }
+    h1 { font-size:22px; margin:0 0 16px; } h2 { font-size:16px; margin:0 0 12px; }
+    table { width:100%; border-collapse:collapse; font-size:14px; }
+    th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+    th { color:var(--muted); font-weight:600; } td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+    input[type=text], textarea, select { font:inherit; padding:7px 10px; border:1px solid var(--line); border-radius:6px; }
+    textarea { width:100%; min-height:64px; resize:vertical; }
+    button { font:inherit; padding:7px 14px; border:0; border-radius:6px; background:var(--accent); color:#fff; cursor:pointer; }
+    .row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+    .muted { color:var(--muted); font-size:13px; } .error { color:var(--bad); } .notice { color:var(--ok); }
+    .status { font-size:12px; padding:2px 8px; border-radius:10px; background:#eef2f6; }
+    .status.indexed { background:#dcfae6; color:var(--ok); } .status.failed { background:#fee4e2; color:var(--bad); }
+    .answer { white-space:pre-wrap; font-size:16px; }
+    .cite { color:var(--accent); font-weight:600; text-decoration:none; } .cite.invalid { color:var(--bad); text-decoration:line-through; }
+    details { border:1px solid var(--line); border-radius:6px; padding:8px 12px; margin:8px 0; }
+    details.cited { border-color:var(--accent); } details:target { box-shadow:0 0 0 2px var(--accent); }
+    summary { cursor:pointer; } details pre { white-space:pre-wrap; font:13px/1.5 ui-monospace, monospace; margin:8px 0 0; }
+    .htmx-indicator { display:none; } .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { display:inline; }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="/ui/collections">DocuMind</a>
+    <a href="/ui/collections">Collections</a>
+    <a href="/ui/evals">Eval runs</a>
+    <a href="/docs">API</a>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+  <script>
+    function openSource(label) {
+      const el = document.getElementById("src-" + label);
+      if (el) { el.open = true; el.scrollIntoView({behavior: "smooth", block: "center"}); }
+    }
+  </script>
+</body>
+</html>

@@ -94,3 +94,15 @@ Content-Type: application/json
 
 ### Prometheus metrics (stage latency histogram, tokens, cost, refusals)
 GET {{base}}/metrics/
+
+### Readiness (Postgres + Redis)
+GET {{base}}/readyz
+
+### List collections and a collection's documents
+GET {{base}}/collections
+
+###
+GET {{base}}/collections/{{collection}}/documents
+
+### Web UI: open in a browser
+# {{base}}/ui

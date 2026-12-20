@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Collections</h1>
+<div class="card">
+  <form method="post" action="/ui/collections" class="row">
+    <input type="text" name="name" placeholder="New collection name" required maxlength="200">
+    <button type="submit">Create</button>
+  </form>
+</div>
+<div class="card">
+  {% if collections %}
+  <table>
+    <tr><th>Name</th><th>Created</th></tr>
+    {% for c in collections %}
+    <tr><td><a href="/ui/collections/{{ c.id }}">{{ c.name }}</a></td><td class="muted">{{ c.created_at.strftime("%Y-%m-%d %H:%M") }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p class="muted">No collections yet.</p>{% endif %}
+</div>
+{% endblock %}

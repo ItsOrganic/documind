@@ -1,0 +1,25 @@
+<div style="margin-top:16px">
+{% if error %}
+  <p class="error">{{ error }}</p>
+{% else %}
+  <p class="answer">{{ answer_html }}</p>
+  <p class="muted">
+    {% if answer.refused %}Refused ({{ answer.refusal_reason }}). {% endif %}
+    Confidence: {{ answer.confidence }}
+    {% if answer.best_score is not none %} · best similarity {{ "%.2f"|format(answer.best_score) }}{% endif %}
+    {% if answer.model %} · {{ answer.model }}, {{ answer.prompt_tokens }}+{{ answer.completion_tokens }} tokens{% endif %}
+    · {% for stage, ms in answer.timings_ms.items() %}{{ stage }} {{ ms }} ms{% if not loop.last %}, {% endif %}{% endfor %}
+  </p>
+  {% if answer.invalid_citations %}<p class="error muted">Removed citations to chunks that were not retrieved: {{ answer.invalid_citations|join(", ") }}</p>{% endif %}
+  {% if answer.sources %}
+  <h2 style="margin-top:16px">Sources</h2>
+  {% for s in answer.sources %}
+  <details id="src-{{ s.label }}" {% if s.label in cited %}class="cited"{% endif %}>
+    <summary><b>[{{ s.label }}]</b> {{ s.document_title }}{% if s.heading_path %} · {{ s.heading_path|join(" › ") }}{% endif %}{% if s.page %} · p. {{ s.page }}{% endif %}
+      <span class="muted">score {{ "%.3f"|format(s.score) }}{% if s.label in cited %} · cited{% endif %}</span></summary>
+    <pre>{{ s.content }}</pre>
+  </details>
+  {% endfor %}
+  {% endif %}
+{% endif %}
+</div>

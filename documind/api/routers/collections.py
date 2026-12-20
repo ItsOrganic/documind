@@ -1,10 +1,11 @@
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
+from sqlalchemy import select
 
 from documind.api.deps import SessionDep
-from documind.api.schemas import CollectionCreate, CollectionOut
-from documind.db.models import Collection
+from documind.api.schemas import CollectionCreate, CollectionOut, DocumentOut
+from documind.db.models import Collection, Document
 
 router = APIRouter(tags=["collections"])
 
@@ -16,6 +17,22 @@ async def create_collection(body: CollectionCreate, session: SessionDep) -> Coll
     await session.commit()
     await session.refresh(collection)
     return _out(collection)
+
+
+@router.get("/collections")
+async def list_collections(session: SessionDep) -> list[CollectionOut]:
+    rows = await session.scalars(select(Collection).order_by(Collection.created_at.desc()))
+    return [_out(c) for c in rows]
+
+
+@router.get("/collections/{collection_id}/documents")
+async def list_documents(collection_id: UUID, session: SessionDep) -> list[DocumentOut]:
+    if await session.get(Collection, collection_id) is None:
+        raise HTTPException(status_code=404, detail="collection not found")
+    rows = await session.scalars(
+        select(Document).where(Document.collection_id == collection_id).order_by(Document.created_at.desc())
+    )
+    return [DocumentOut.model_validate(d, from_attributes=True) for d in rows]
 
 
 @router.get("/collections/{collection_id}")

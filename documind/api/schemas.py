@@ -88,6 +88,7 @@ class SourceOut(BaseModel):
     page: int | None
     heading_path: list[str]
     score: float
+    content: str
 
     @classmethod
     def from_context(cls, c: ContextChunk) -> SourceOut:
@@ -100,6 +101,7 @@ class SourceOut(BaseModel):
             page=h.page,
             heading_path=h.heading_path,
             score=h.score,
+            content=h.content,
         )
 
 
