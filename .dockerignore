@@ -1,0 +1,13 @@
+.git
+.venv
+.cache
+.env
+**/__pycache__
+.mypy_cache
+.pytest_cache
+.ruff_cache
+uploads
+*.md
+!README.md
+learning-milestone-*.md
+project1_rag_python.pdf

@@ -1,11 +1,14 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from prometheus_client import make_asgi_app
 from redis.asyncio import Redis
 
-from documind.api.routers import ask, chat, collections, documents, evals, health, search
+from documind.api.routers import ask, chat, collections, documents, evals, health, search, ui
 from documind.config import get_settings
 from documind.db.session import make_engine, make_sessionmaker
 from documind.ingestion.embedder import OpenAIEmbedder
@@ -27,6 +30,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.sessionmaker = make_sessionmaker(engine)
     redis = Redis.from_url(settings.redis_url, decode_responses=True)
     app.state.streams = Streams(redis)
+    app.state.settings = settings
     app.state.embedder = OpenAIEmbedder(settings)
     app.state.llm = OpenAICompatibleLLM(settings)
     app.state.reranker = (
@@ -51,6 +55,13 @@ app.include_router(documents.router)
 app.include_router(search.router)
 app.include_router(ask.router)
 app.include_router(evals.router)
+app.include_router(ui.router)
+app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
 # Prometheus scrapes this. Mounted as a sub-app so it isn't in the OpenAPI schema.
 app.mount("/metrics", make_asgi_app())
+
+
+@app.get("/", include_in_schema=False)
+async def root() -> RedirectResponse:
+    return RedirectResponse("/ui/collections")

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Eval runs · DocuMind{% endblock %}
+{% block content %}
+<h1>Eval runs</h1>
+<div class="card">
+  <p class="muted">Run with <code>python -m documind.evals run --config configs/&lt;name&gt;.yaml</code>; compare two runs with <code>python -m documind.evals compare A B</code>. Empty cells: retrieval-only run.</p>
+  <table>
+    <tr><th>Run</th><th>Config</th><th>Started</th><th>Git</th>
+      {% for key, label in columns %}<th class="num">{{ label }}</th>{% endfor %}</tr>
+    {% for r in runs %}
+    <tr>
+      <td><code>{{ r.id|string|truncate(8, True, "") }}</code></td>
+      <td>{{ r.name }}<div class="muted">{{ r.config.retrieval.mode if r.config.retrieval else "" }}{% if r.config.retrieval and r.config.retrieval.rerank %} + rerank{% endif %}</div></td>
+      <td class="muted">{{ r.started_at.strftime("%m-%d %H:%M") }}</td>
+      <td class="muted"><code>{{ (r.git_sha or "")[:7] }}</code></td>
+      {% for key, label in columns %}
+      {% set v = r.summary.get(key) if r.summary else none %}
+      <td class="num">{% if v is none %}{% elif key.endswith("_ms_p50") %}{{ v|round|int }}{% else %}{{ "%.3f"|format(v) }}{% endif %}</td>
+      {% endfor %}
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

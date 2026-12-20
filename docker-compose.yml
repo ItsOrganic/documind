@@ -1,3 +1,26 @@
+# Local development:   docker compose up -d postgres redis   (run the API and worker with uv)
+# Everything:          docker compose up -d --build
+# With Ollama in Docker too (instead of on the host):
+#                      docker compose --profile ollama up -d --build
+#                      then set LLM_BASE_URL=http://ollama:11434/v1 in .env
+#
+# UI: http://localhost:8000   Grafana: http://localhost:3000 (admin/admin)   Prometheus: http://localhost:9090
+
+x-app: &app
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    DATABASE_URL: postgresql+asyncpg://documind:documind@postgres:5432/documind
+    REDIS_URL: redis://redis:6379/0
+    # Ollama on the host by default; host.docker.internal is mapped below for Linux.
+    LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  volumes:
+    - uploads:/data/uploads
+  restart: unless-stopped
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
@@ -16,12 +39,80 @@ services:
 
   redis:
     image: redis:7-alpine
+    # appendonly: the ingest stream survives a Redis restart, so queued uploads aren't lost
+    command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "6380:6379"
+    volumes:
+      - redisdata:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       retries: 10
 
+  migrate:
+    <<: *app
+    build: { context: ., dockerfile: docker/api.Dockerfile }
+    image: documind-api
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *app
+    image: documind-api
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  worker:
+    <<: *app
+    build: { context: ., dockerfile: docker/worker.Dockerfile }
+    image: documind-worker
+    environment:
+      DATABASE_URL: postgresql+asyncpg://documind:documind@postgres:5432/documind
+      REDIS_URL: redis://redis:6379/0
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+      # Stable name: a restarted container resumes its own unacknowledged messages.
+      # With --scale worker=N, leave it empty so each replica uses its hostname.
+      WORKER_NAME: ${WORKER_NAME:-}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama:/root/.ollama
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    volumes:
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on: [api, worker]
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on: [prometheus]
+
 volumes:
   pgdata:
+  redisdata:
+  uploads:
+  ollama:
