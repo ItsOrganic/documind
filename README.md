@@ -147,6 +147,9 @@ Answer quality, full runs: `llama3.2:1b` answers and judges, on CPU. Faithfulnes
 | Config | Faithfulness | Relevance (1-5) | Citation precision | Refusal accuracy | False refusals | Answer p50 / p95 |
 |---|---|---|---|---|---|---|
 | baseline (vector) | 0.929 | 3.43 | 1.000 | 0.143 | 0.034 | 10.3 s / 41.1 s |
+| hybrid | 0.942 | 3.44 | 1.000 | 0.143 | 0.034 | 5.7 s / 17.0 s* |
+
+\* The baseline run shared the CPU with other jobs, so its answer latency is inflated; the latency difference is not caused by hybrid search, which adds only ~10 ms to retrieval.
 
 ### What moved which metric
 
